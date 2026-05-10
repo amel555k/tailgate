@@ -1,0 +1,5 @@
+USERNAME=admin
+PASSWORD=changeme
+API_KEY=changeme-api-key
+JWT_SECRET=changeme-jwt-secret-min-32-chars!!
+ROOT_PATH=/

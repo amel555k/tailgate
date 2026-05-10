@@ -1,0 +1,16 @@
+# Server config (nikad na Git!)
+server/config/server.properties
+
+# Gradle
+server/.gradle/
+server/build/
+
+# Android
+android/.gradle/
+android/build/
+android/local.properties
+*.keystore
+
+# IDE
+.idea/
+*.iml
