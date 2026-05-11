@@ -21,4 +21,7 @@ interface ApiService {
 
     @POST("system/reboot")
     suspend fun reboot(@Header("Authorization") token: String, @Header("X-API-Key") apiKey: String): ApiResponse
+
+    @GET("system/info")
+    suspend fun getSystemInfo(@Header("Authorization") token: String, @Header("X-API-Key") apiKey: String): Map<String, String>
 }

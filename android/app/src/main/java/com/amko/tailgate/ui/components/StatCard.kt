@@ -1,30 +1,23 @@
 package com.amko.tailgate.ui.components
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.Text
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.runtime.Composable
 import com.amko.tailgate.ui.theme.CardWhite
-import com.amko.tailgate.ui.theme.Indigo
-import com.amko.tailgate.ui.theme.IndigoSoft
 import com.amko.tailgate.ui.theme.TextMain
-import com.amko.tailgate.ui.theme.TextMuted
+import com.amko.tailgate.ui.theme.ThemeManager
 
 @Composable
 fun StatCard(label: String, value: String, progress: Float) {
+    val distro by ThemeManager.currentDistro
+    val primaryColor = ThemeManager.getPrimaryColor()
+    val softColor = primaryColor.copy(alpha = 0.15f)
+
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
@@ -37,14 +30,14 @@ fun StatCard(label: String, value: String, progress: Float) {
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(label, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, color = TextMain)
-                Text(value, fontSize = 16.sp, color = Indigo)
+                Text(value, fontSize = 16.sp, color = primaryColor)
             }
             Spacer(modifier = Modifier.height(12.dp))
             LinearProgressIndicator(
                 progress = { progress.coerceIn(0f, 1f) },
                 modifier = Modifier.fillMaxWidth().height(8.dp),
-                color = Indigo,
-                trackColor = IndigoSoft
+                color = primaryColor,
+                trackColor = softColor
             )
         }
     }

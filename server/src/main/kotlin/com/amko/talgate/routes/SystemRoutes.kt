@@ -39,6 +39,26 @@ fun Route.systemRoutes() {
         Runtime.getRuntime().exec(arrayOf("systemctl", "reboot"))
         call.respond(ApiResponse(success = true, message = "Rebooting..."))
     }
+
+    get("/system/info") {
+        val osRelease = java.io.File("/etc/os-release")
+        val props = java.util.Properties()
+
+        if (osRelease.exists()) {
+            osRelease.readLines().forEach { line ->
+                val parts = line.split("=", limit = 2)
+                if (parts.size == 2) {
+                    props[parts[0]] = parts[1].trim().removeSurrounding("\"")
+                }
+            }
+        }
+
+        call.respond(mapOf(
+            "distro" to (props.getProperty("ID") ?: "unknown"),
+            "name" to (props.getProperty("PRETTY_NAME") ?: "Unknown Linux"),
+            "version" to (props.getProperty("VERSION_ID") ?: "")
+        ))
+    }
 }
 
 private fun getCpuUsage(): Double {
@@ -74,3 +94,5 @@ private fun getDiskInfo(): Pair<Long, Long> {
         Pair(0L, 0L)
     }
 }
+
+
