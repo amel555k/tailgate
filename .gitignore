@@ -16,3 +16,4 @@ android/local.properties
 *.iml
 
 android/app/src/main/java/com/amko/tailgate/network/AppConfig.kt
+android/app/release/
