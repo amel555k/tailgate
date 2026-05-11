@@ -33,6 +33,7 @@ dependencies {
     implementation("io.ktor:ktor-server-status-pages-jvm:$ktorVersion")
     implementation("ch.qos.logback:logback-classic:1.4.14")
     implementation("com.auth0:java-jwt:4.4.0")
+    implementation("io.ktor:ktor-server-websockets-jvm:2.3.10")
 
     testImplementation(kotlin("test"))
     testImplementation("io.ktor:ktor-server-test-host-jvm:$ktorVersion")

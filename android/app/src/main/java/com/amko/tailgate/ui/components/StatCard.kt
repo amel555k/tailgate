@@ -11,6 +11,7 @@ import androidx.compose.ui.unit.sp
 import com.amko.tailgate.ui.theme.CardWhite
 import com.amko.tailgate.ui.theme.TextMain
 import com.amko.tailgate.ui.theme.ThemeManager
+import androidx.compose.ui.graphics.StrokeCap
 
 @Composable
 fun StatCard(label: String, value: String, progress: Float) {
@@ -37,7 +38,8 @@ fun StatCard(label: String, value: String, progress: Float) {
                 progress = { progress.coerceIn(0f, 1f) },
                 modifier = Modifier.fillMaxWidth().height(8.dp),
                 color = primaryColor,
-                trackColor = softColor
+                trackColor = softColor,
+                strokeCap=StrokeCap.Butt
             )
         }
     }

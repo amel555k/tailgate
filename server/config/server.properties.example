@@ -3,3 +3,5 @@ PASSWORD=changeme
 API_KEY=changeme-api-key
 JWT_SECRET=changeme-jwt-secret-min-32-chars!!
 ROOT_PATH=/
+
+ALLOWED_COMMANDS=pacman -Syu,systemctl status,df -h,ls,free -h,uname -a

@@ -13,9 +13,7 @@ import androidx.core.app.NotificationCompat
 import com.amko.tailgate.MainActivity
 import com.amko.tailgate.R
 import com.amko.tailgate.models.LoginRequest
-import com.amko.tailgate.models.SystemStats
 import com.amko.tailgate.network.ApiClient
-import com.amko.tailgate.network.AppConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -23,17 +21,21 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import retrofit2.HttpException
 
 class MonitoringService : Service() {
     private val serviceScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
-    private var token: String = ""
     private val CHANNEL_ID = "monitoring_channel"
     private val NOTIFICATION_ID = 1
 
     companion object {
         const val ACTION_START = "ACTION_START"
         const val ACTION_STOP = "ACTION_STOP"
+        const val EXTRA_IP = "EXTRA_IP"
+        const val EXTRA_API_KEY = "EXTRA_API_KEY"
         const val EXTRA_TOKEN = "EXTRA_TOKEN"
+        const val EXTRA_USERNAME = "EXTRA_USERNAME"
+        const val EXTRA_PASSWORD = "EXTRA_PASSWORD"
     }
 
     override fun onCreate() {
@@ -44,44 +46,65 @@ class MonitoringService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_START -> {
-                token = intent.getStringExtra(EXTRA_TOKEN) ?: ""
+                val ip = intent.getStringExtra(EXTRA_IP) ?: ""
+                val apiKey = intent.getStringExtra(EXTRA_API_KEY) ?: ""
+                val token = intent.getStringExtra(EXTRA_TOKEN) ?: ""
+                val username = intent.getStringExtra(EXTRA_USERNAME) ?: ""
+                val password = intent.getStringExtra(EXTRA_PASSWORD) ?: ""
                 startForeground(NOTIFICATION_ID, createNotification("System Monitor", "Starting..."))
-                startMonitoring()
+                startMonitoring(ip, apiKey, token, username, password)
             }
-            ACTION_STOP -> {
-                stopSelf()
-            }
+            ACTION_STOP -> stopSelf()
         }
         return START_NOT_STICKY
     }
 
-    private fun startMonitoring() {
+    private fun startMonitoring(
+        ip: String,
+        apiKey: String,
+        initialToken: String,
+        username: String,
+        password: String
+    ) {
+        val svc = ApiClient.buildService(ip)
         serviceScope.launch {
-            if (token.isEmpty()) {
+            var activeToken = initialToken
+
+            if (activeToken.isEmpty()) {
                 try {
-                    val response = ApiClient.service.login(
-                        LoginRequest(AppConfig.USERNAME, AppConfig.PASSWORD)
-                    )
-                    token = response.token
+                    val response = svc.login(LoginRequest(username, password))
+                    activeToken = response.token
                 } catch (e: Exception) {
-                    updateNotification("System Monitor", "Login failed: ${e.message ?: "Unknown error"}")
+                    updateNotification("System Monitor", "Login failed: ${e.message}")
+                    stopSelf()
                     return@launch
                 }
             }
 
             while (isActive) {
                 try {
-                    val stats = ApiClient.service.getStats("Bearer $token", ApiClient.API_KEY)
+                    val stats = svc.getStats("Bearer $activeToken", apiKey)
                     updateNotification("System Monitor", formatStats(stats))
+                } catch (e: HttpException) {
+                    if (e.code() == 401) {
+                        try {
+                            val response = svc.login(LoginRequest(username, password))
+                            activeToken = response.token
+                        } catch (loginEx: Exception) {
+                            updateNotification("System Monitor", "Re-login failed: ${loginEx.message}")
+                        }
+                    } else {
+                        updateNotification("System Monitor", "HTTP error: ${e.code()}")
+                    }
                 } catch (e: Exception) {
-                    updateNotification("System Monitor", "Error: ${e.message ?: "Connection failed"}")
+                    updateNotification("System Monitor", "Error: ${e.message}")
                 }
                 delay(3000)
             }
         }
     }
 
-    private fun formatStats(stats: SystemStats): String {
+    private fun formatStats(stats: com.amko.tailgate.models.SystemStats): String {
         return "CPU: ${String.format("%.1f", stats.cpuUsage)}% | " +
                 "RAM: ${formatBytes(stats.ramUsed)}/${formatBytes(stats.ramTotal)} | " +
                 "Disk: ${formatBytes(stats.diskUsed)}/${formatBytes(stats.diskTotal)}"
@@ -96,29 +119,21 @@ class MonitoringService : Service() {
     }
 
     private fun updateNotification(title: String, text: String) {
-        val notification = createNotification(title, text)
         val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        notificationManager.notify(NOTIFICATION_ID, notification)
+        notificationManager.notify(NOTIFICATION_ID, createNotification(title, text))
     }
 
     private fun createNotification(title: String, text: String): Notification {
         val pendingIntent = PendingIntent.getActivity(
-            this,
-            0,
+            this, 0,
             Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
-
-        val stopIntent = Intent(this, MonitoringService::class.java).apply {
-            action = ACTION_STOP
-        }
         val stopPendingIntent = PendingIntent.getService(
-            this,
-            0,
-            stopIntent,
+            this, 0,
+            Intent(this, MonitoringService::class.java).apply { action = ACTION_STOP },
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
-
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle(title)
             .setContentText(text)
@@ -132,14 +147,9 @@ class MonitoringService : Service() {
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
-                CHANNEL_ID,
-                "System Monitoring",
-                NotificationManager.IMPORTANCE_LOW
-            ).apply {
-                description = "Real-time system statistics"
-            }
-            val notificationManager = getSystemService(NotificationManager::class.java)
-            notificationManager.createNotificationChannel(channel)
+                CHANNEL_ID, "System Monitoring", NotificationManager.IMPORTANCE_LOW
+            ).apply { description = "Real-time system statistics" }
+            getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         }
     }
 

@@ -5,7 +5,8 @@ data class ServerConfig(
     val password: String,
     val apiKey: String,
     val jwtSecret: String,
-    val rootPath: String
+    val rootPath: String,
+    val allowedCommands: List<String>
 )
 
 object ConfigLoader {
@@ -22,7 +23,10 @@ object ConfigLoader {
             password = props.getProperty("PASSWORD", "changeme"),
             apiKey = props.getProperty("API_KEY", "changeme-api-key"),
             jwtSecret = props.getProperty("JWT_SECRET", "changeme-jwt-secret-min-32-chars!!"),
-            rootPath = props.getProperty("ROOT_PATH", "/")
+            rootPath = props.getProperty("ROOT_PATH", "/"),
+            allowedCommands = props.getProperty("ALLOWED_COMMANDS", "ls,df -h,free -h")
+                .split(",")
+                .map { it.trim() }
         )
     }
 }

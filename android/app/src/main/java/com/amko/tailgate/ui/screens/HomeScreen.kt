@@ -3,8 +3,10 @@ package com.amko.tailgate.ui.screens
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -12,47 +14,54 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import com.amko.tailgate.R
-import com.amko.tailgate.network.ApiClient
-import com.amko.tailgate.models.LoginRequest
-import kotlinx.coroutines.launch
-import com.amko.tailgate.network.AppConfig
-import com.amko.tailgate.ui.theme.*
+import com.amko.tailgate.models.ServerEntry
 import com.amko.tailgate.ui.components.NavCard
+import com.amko.tailgate.ui.theme.*
+import com.amko.tailgate.viewmodels.HomeViewModel
 
 @Composable
-fun HomeScreen(navController: NavController, token: String, onTokenReceived: (String) -> Unit) {
-    val scope = rememberCoroutineScope()
-    var errorMsg by remember { mutableStateOf("") }
-    var showDialog by remember { mutableStateOf(false) }
+fun HomeScreen(
+    navController: NavController,
+    token: String,
+    onTokenReceived: (String) -> Unit,
+    server: ServerEntry? = null,
+    vm: HomeViewModel = viewModel()
+) {
+    val context = LocalContext.current
+
+    LaunchedEffect(server) {
+        server?.let {
+            vm.setServer(it)
+            vm.loadSystemInfo(context)
+        }
+    }
+
+    val errorMsg by vm.errorMsg.collectAsState()
+    val systemInfo by vm.systemInfo.collectAsState()
+    val detectedDistro by vm.detectedDistro.collectAsState()
+    val showInfoDialog by vm.showInfoDialog.collectAsState()
+    val vmToken by vm.token.collectAsState()
+
+    var showConfirmDialog by remember { mutableStateOf(false) }
     var dialogMsg by remember { mutableStateOf("") }
     var pendingAction by remember { mutableStateOf("") }
-    var systemInfo by remember { mutableStateOf("") }
-    var detectedDistro by remember { mutableStateOf("default") }
-    var showInfoDialog by remember { mutableStateOf(false) }
 
     val primaryColor by remember { derivedStateOf { ThemeManager.getPrimaryColor() } }
     val bgColor by remember { derivedStateOf { ThemeManager.getBgColor() } }
     val glowColor = primaryColor.copy(alpha = 0.15f)
+    val scrollState = rememberScrollState()
 
-    LaunchedEffect(Unit) {
-        if (ThemeManager.themeApplied.value) return@LaunchedEffect
-        try {
-            val response = ApiClient.service.login(LoginRequest(AppConfig.USERNAME, AppConfig.PASSWORD))
-            onTokenReceived(response.token)
-            val info = ApiClient.service.getSystemInfo("Bearer ${response.token}", ApiClient.API_KEY)
-            systemInfo = info["name"] ?: "Unknown"
-            detectedDistro = info["distro"] ?: "default"
-            showInfoDialog = true
-        } catch (e: Exception) {
-            errorMsg = "Connection failed: ${e.message}"
-        }
+    LaunchedEffect(vmToken) {
+        if (vmToken.isNotEmpty()) onTokenReceived(vmToken)
     }
 
     val infiniteTransition = rememberInfiniteTransition(label = "glow")
@@ -66,54 +75,30 @@ fun HomeScreen(navController: NavController, token: String, onTokenReceived: (St
         label = "glowScale"
     )
 
-    fun ensureToken(onReady: (String) -> Unit) {
-        if (token.isNotEmpty()) {
-            onReady(token)
-            return
-        }
-        scope.launch {
-            try {
-                val response = ApiClient.service.login(LoginRequest(AppConfig.USERNAME, AppConfig.PASSWORD))
-                onTokenReceived(response.token)
-                onReady(response.token)
-            } catch (e: Exception) {
-                errorMsg = "Connection failed: ${e.message}"
-            }
-        }
-    }
-
     if (showInfoDialog) {
         AlertDialog(
-            onDismissRequest = { showInfoDialog = false },
+            onDismissRequest = { vm.dismissInfoDialog() },
             containerColor = CardWhite,
             titleContentColor = TextMain,
             textContentColor = TextMuted,
             title = { Text("System Detected", fontWeight = FontWeight.Bold) },
             text = { Text("Detected $systemInfo.\nApply ${detectedDistro.replaceFirstChar { it.uppercase() }} theme?") },
             confirmButton = {
-                TextButton(onClick = {
-                    ThemeManager.applyDistro(detectedDistro)
-                    ThemeManager.themeApplied.value = true
-                    showInfoDialog = false
-                }) {
+                TextButton(onClick = { vm.applyTheme(context, detectedDistro) }) {
                     Text("Yes", color = primaryColor, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
-                TextButton(onClick = {
-                    ThemeManager.applyDistro("default")
-                    ThemeManager.themeApplied.value = true
-                    showInfoDialog = false
-                }) {
+                TextButton(onClick = { vm.applyTheme(context, "default") }) {
                     Text("No", color = TextMuted)
                 }
             }
         )
     }
 
-    if (showDialog) {
+    if (showConfirmDialog) {
         AlertDialog(
-            onDismissRequest = { showDialog = false },
+            onDismissRequest = { showConfirmDialog = false },
             containerColor = CardWhite,
             titleContentColor = TextMain,
             textContentColor = TextMuted,
@@ -121,24 +106,12 @@ fun HomeScreen(navController: NavController, token: String, onTokenReceived: (St
             text = { Text(dialogMsg) },
             confirmButton = {
                 TextButton(onClick = {
-                    showDialog = false
-                    ensureToken { t ->
-                        scope.launch {
-                            try {
-                                when (pendingAction) {
-                                    "suspend" -> ApiClient.service.suspend("Bearer $t", ApiClient.API_KEY)
-                                    "shutdown" -> ApiClient.service.shutdown("Bearer $t", ApiClient.API_KEY)
-                                    "reboot" -> ApiClient.service.reboot("Bearer $t", ApiClient.API_KEY)
-                                }
-                            } catch (e: Exception) {
-                                errorMsg = e.message ?: "Error"
-                            }
-                        }
-                    }
+                    showConfirmDialog = false
+                    vm.executePowerAction(pendingAction)
                 }) { Text("Yes", color = primaryColor, fontWeight = FontWeight.Bold) }
             },
             dismissButton = {
-                TextButton(onClick = { showDialog = false }) { Text("No", color = TextMuted) }
+                TextButton(onClick = { showConfirmDialog = false }) { Text("No", color = TextMuted) }
             }
         )
     }
@@ -152,25 +125,13 @@ fun HomeScreen(navController: NavController, token: String, onTokenReceived: (St
                     horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    IconButton(onClick = {
-                        pendingAction = "suspend"
-                        dialogMsg = "Do you want to suspend?"
-                        showDialog = true
-                    }) {
+                    IconButton(onClick = { pendingAction = "suspend"; dialogMsg = "Do you want to suspend?"; showConfirmDialog = true }) {
                         Icon(painterResource(R.drawable.ic_suspend), contentDescription = "Suspend", modifier = Modifier.size(32.dp))
                     }
-                    IconButton(onClick = {
-                        pendingAction = "shutdown"
-                        dialogMsg = "Do you want to shutdown?"
-                        showDialog = true
-                    }) {
+                    IconButton(onClick = { pendingAction = "shutdown"; dialogMsg = "Do you want to shutdown?"; showConfirmDialog = true }) {
                         Icon(painterResource(R.drawable.ic_shutdown), contentDescription = "Shutdown", modifier = Modifier.size(32.dp))
                     }
-                    IconButton(onClick = {
-                        pendingAction = "reboot"
-                        dialogMsg = "Do you want to reboot?"
-                        showDialog = true
-                    }) {
+                    IconButton(onClick = { pendingAction = "reboot"; dialogMsg = "Do you want to reboot?"; showConfirmDialog = true }) {
                         Icon(painterResource(R.drawable.ic_reboot), contentDescription = "Reboot", modifier = Modifier.size(32.dp))
                     }
                 }
@@ -198,6 +159,7 @@ fun HomeScreen(navController: NavController, token: String, onTokenReceived: (St
             Column(
                 modifier = Modifier
                     .fillMaxSize()
+                    .verticalScroll(scrollState)
                     .padding(horizontal = 28.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
@@ -221,20 +183,8 @@ fun HomeScreen(navController: NavController, token: String, onTokenReceived: (St
 
                 Spacer(modifier = Modifier.height(18.dp))
 
-                Text(
-                    text = "Tailgate",
-                    fontSize = 36.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = TextMain,
-                    letterSpacing = 1.sp
-                )
-
-                Text(
-                    text = "Linux system control",
-                    fontSize = 13.sp,
-                    color = TextMuted,
-                    letterSpacing = 2.sp
-                )
+                Text("Tailgate", fontSize = 36.sp, fontWeight = FontWeight.Bold, color = TextMain, letterSpacing = 1.sp)
+                Text("Linux system control", fontSize = 13.sp, color = TextMuted, letterSpacing = 2.sp)
 
                 Spacer(modifier = Modifier.height(12.dp))
 
@@ -249,31 +199,15 @@ fun HomeScreen(navController: NavController, token: String, onTokenReceived: (St
                 )
 
                 Spacer(modifier = Modifier.height(52.dp))
-
-                NavCard(
-                    icon = R.drawable.ic_monitor,
-                    title = "Monitoring",
-                    subtitle = "Live system metrics",
-                    onClick = { navController.navigate("monitor") }
-                )
-
+                NavCard(icon = R.drawable.ic_terminal, title = "Terminal", subtitle = "", onClick = { navController.navigate("terminal") })
                 Spacer(modifier = Modifier.height(14.dp))
-
-                NavCard(
-                    icon = R.drawable.ic_folder,
-                    title = "File Explorer",
-                    subtitle = "Browse & manage files",
-                    onClick = { }
-                )
+                NavCard(icon = R.drawable.ic_monitor, title = "Monitoring", subtitle = "Live system metrics", onClick = { navController.navigate("monitor") })
+                Spacer(modifier = Modifier.height(14.dp))
+                NavCard(icon = R.drawable.ic_folder, title = "File Explorer", subtitle = "Browse & manage files", onClick = { })
 
                 if (errorMsg.isNotEmpty()) {
                     Spacer(modifier = Modifier.height(20.dp))
-                    Text(
-                        text = errorMsg,
-                        color = Color(0xFFE53935),
-                        fontSize = 13.sp,
-                        textAlign = TextAlign.Center
-                    )
+                    Text(text = errorMsg, color = Color(0xFFE53935), fontSize = 13.sp, textAlign = TextAlign.Center)
                 }
             }
         }

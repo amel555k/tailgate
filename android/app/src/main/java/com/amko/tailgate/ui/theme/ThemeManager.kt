@@ -1,5 +1,6 @@
 package com.amko.tailgate.ui.theme
 
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 
 object ThemeManager {

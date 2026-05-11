@@ -4,6 +4,7 @@ import com.amko.tailgate.config.ConfigLoader
 import com.amko.tailgate.routes.authRoutes
 import com.amko.tailgate.routes.fileRoutes
 import com.amko.tailgate.routes.systemRoutes
+import com.amko.tailgate.routes.terminalRoutes
 import com.auth0.jwt.JWT
 import com.auth0.jwt.algorithms.Algorithm
 import io.ktor.http.*
@@ -16,12 +17,21 @@ import io.ktor.server.plugins.cors.routing.*
 import io.ktor.server.plugins.statuspages.*
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
+import io.ktor.server.websocket.*
+import java.time.Duration
 
 fun Application.module() {
     val config = ConfigLoader.load()
 
     install(ContentNegotiation) {
         json()
+    }
+
+    install(WebSockets) {
+        pingPeriod = Duration.ofSeconds(15)
+        timeout = Duration.ofSeconds(15)
+        maxFrameSize = Long.MAX_VALUE
+        masking = false
     }
 
     install(CORS) {
@@ -70,6 +80,7 @@ fun Application.module() {
         authenticate("auth-jwt") {
             fileRoutes(config)
             systemRoutes()
+            terminalRoutes(config)
         }
     }
 }
